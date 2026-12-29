@@ -20,8 +20,17 @@ from trading_calendar import HOLIDAYS, EARLY_CLOSE  # 规则生成，勿硬编�
 
 
 def helper():
-    p = pathlib.Path("~/workspace/custom-connectors/custom.massive/bin/massive.py").expanduser()
+    # Allow the old private connector location to be overridden on a new host.
+    raw = __import__("os").environ.get(
+        "MASSIVE_HELPER_PATH",
+        "~/workspace/custom-connectors/custom.massive/bin/massive.py")
+    p = pathlib.Path(raw).expanduser()
+    if not p.is_file():
+        raise FileNotFoundError(
+            f"Massive helper not found: {p}; set MASSIVE_HELPER_PATH to the installed connector file")
     spec = importlib.util.spec_from_file_location("massive_helper", p)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load Massive helper: {p}")
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     return m
 
@@ -72,9 +81,12 @@ def main():
     day = latest_open_day(datetime.now(ET))
     uni = json.loads((BASE / "universe.json").read_text())
     pool = {r[0] for r in uni.get("rows") or []}
-    m = helper()
-    out = m.cmd_grouped(day.isoformat(), m.DEFAULT_DAILY_BUDGET) \
-        if hasattr(m, "cmd_grouped") else {"status": "error", "reason": "helper无grouped"}
+    try:
+        m = helper()
+        out = m.cmd_grouped(day.isoformat(), m.DEFAULT_DAILY_BUDGET) \
+            if hasattr(m, "cmd_grouped") else {"status": "error", "reason": "helper无grouped"}
+    except Exception as e:
+        out = {"status": "error", "reason": f"helper_load:{type(e).__name__}:{str(e)[:180]}"}
     if out.get("status") != "ok":
         prev = {}
         if OUT.exists():
