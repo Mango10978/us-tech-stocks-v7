@@ -1,0 +1,40 @@
+name: V8.1 Python syntax check
+
+on:
+  push:
+    branches: [v8.1]
+    paths:
+      - "v8.1-source/**/*.py"
+      - ".github/workflows/python-syntax.yml"
+  pull_request:
+    branches: [v8.1]
+    paths:
+      - "v8.1-source/**/*.py"
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V8.1
+        uses: actions/checkout@v4
+      - name: Check Python syntax
+        run: |
+          python - <<'PY'
+          import pathlib, py_compile, sys
+          files = sorted(pathlib.Path("v8.1-source").rglob("*.py"))
+          if not files:
+              raise SystemExit("No Python source files found")
+          failed = []
+          for path in files:
+              try:
+                  py_compile.compile(str(path), doraise=True)
+              except Exception as exc:
+                  failed.append((path, exc))
+          for path, exc in failed:
+              print(f"FAIL: {path}: {exc}")
+          print(f"Checked {len(files)} Python files; failures={len(failed)}")
+          raise SystemExit(bool(failed))
+          PY
