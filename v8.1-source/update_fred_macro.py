@@ -19,10 +19,30 @@ ATTRIBUTION = ("This product uses the FRED® API but is not endorsed or "
 
 
 def main():
-    p = pathlib.Path("~/workspace/custom-connectors/custom.fred/bin/fred.py").expanduser()
-    spec = importlib.util.spec_from_file_location("fred_helper", p)
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    raw = __import__("os").environ.get(
+        "FRED_HELPER_PATH", "~/workspace/custom-connectors/custom.fred/bin/fred.py")
+    p = pathlib.Path(raw).expanduser()
     now = datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+    try:
+        if not p.is_file():
+            raise FileNotFoundError(
+                f"FRED helper not found: {p}; set FRED_HELPER_PATH to the installed connector file")
+        spec = importlib.util.spec_from_file_location("fred_helper", p)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"Cannot load FRED helper: {p}")
+        m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    except Exception as e:
+        prev = {}
+        if OUT.exists():
+            try: prev = json.loads(OUT.read_text())
+            except Exception: pass
+        prev["meta"] = {**(prev.get("meta") or {}), "status": "error",
+                        "errors": {"helper": f"{type(e).__name__}: {str(e)[:180]}"},
+                        "lastAttemptBeijing": now, "source": "FRED",
+                        "attribution": ATTRIBUTION}
+        OUT.write_text(json.dumps(prev, ensure_ascii=False))
+        print(f"[fred] helper load failed: {type(e).__name__}: {str(e)[:180]}")
+        return 1
     series, errors = {}, {}
     for sid, label in SERIES.items():
         out = m.cmd_observations(sid, None, None, 13, "desc", "lin",
