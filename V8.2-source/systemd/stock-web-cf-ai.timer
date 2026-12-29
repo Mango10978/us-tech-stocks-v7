@@ -1,0 +1,11 @@
+[Unit]
+Description=Cloudflare Workers AI core20 interpretation: Tue-Sat 07:50 Asia/Shanghai after indicators/finnhub-extra (free Neurons, degrades to rule analysis when not connected)
+
+[Timer]
+OnCalendar=Tue..Sat 07:50:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-cf-ai.service
+
+[Install]
+WantedBy=timers.target

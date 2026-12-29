@@ -1,0 +1,12 @@
+[Unit]
+Description=Update stock-web finnhub-extra and publish to Litehost
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/hatch
+EnvironmentFile=/etc/environment
+WorkingDirectory=/home/hatch/workspace/stock-web
+ExecStart=/usr/bin/python3 /home/hatch/workspace/stock-web/update_finnhub_extra.py --publish
+TimeoutStartSec=900

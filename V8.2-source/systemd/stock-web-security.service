@@ -1,0 +1,12 @@
+[Unit]
+Description=Check stock-web live page integrity vs local hash, auto-restore on mismatch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/hatch
+EnvironmentFile=/etc/environment
+WorkingDirectory=/home/hatch/workspace/stock-web
+ExecStart=/usr/bin/python3 /home/hatch/workspace/stock-web/security_monitor.py --check
+TimeoutStartSec=900

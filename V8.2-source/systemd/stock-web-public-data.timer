@@ -1,0 +1,11 @@
+[Unit]
+Description=Public databases: daily 08:10 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 08:10:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-public-data.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Alpha Vantage fundamentals rotation: Tue-Sat 07:30 Asia/Shanghai (free quota)
+
+[Timer]
+OnCalendar=Tue..Sat 07:30:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-fundamentals.service
+
+[Install]
+WantedBy=timers.target
