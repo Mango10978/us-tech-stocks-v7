@@ -1,0 +1,11 @@
+[Unit]
+Description=Analyst targets update: Tue-Sat 06:40 Asia/Shanghai after US close (script skips weekend/holiday)
+
+[Timer]
+OnCalendar=Tue..Sat 06:40:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-analyst.service
+
+[Install]
+WantedBy=timers.target

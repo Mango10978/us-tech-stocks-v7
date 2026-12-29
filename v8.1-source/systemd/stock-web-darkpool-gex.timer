@@ -1,0 +1,13 @@
+[Unit]
+Description=Free delayed dark pool + GEX update: trading days 21:00/23:30/02:00 Asia/Shanghai (script skips US holidays)
+
+[Timer]
+OnCalendar=Mon..Fri 21:00:00 Asia/Shanghai
+OnCalendar=Mon..Fri 23:30:00 Asia/Shanghai
+OnCalendar=Tue..Sat 02:00:00 Asia/Shanghai
+AccuracySec=60s
+Persistent=true
+Unit=stock-web-darkpool-gex.service
+
+[Install]
+WantedBy=timers.target

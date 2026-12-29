@@ -1,0 +1,12 @@
+[Unit]
+Description=Massive free Basic end-of-day grouped daily (primary history, personal only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/home/hatch
+EnvironmentFile=/etc/environment
+WorkingDirectory=/home/hatch/workspace/stock-web
+ExecStart=/usr/bin/python3 /home/hatch/workspace/stock-web/update_massive_daily.py
+TimeoutStartSec=600

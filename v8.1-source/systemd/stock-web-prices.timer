@@ -1,0 +1,11 @@
+[Unit]
+Description=Run stock-web price update every minute (script skips when market closed)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=stock-web-prices.service
+
+[Install]
+WantedBy=timers.target

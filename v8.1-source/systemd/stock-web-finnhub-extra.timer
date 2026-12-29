@@ -1,0 +1,11 @@
+[Unit]
+Description=Finnhub profile+news: Tue-Sat 07:40 Asia/Shanghai (free quota)
+
+[Timer]
+OnCalendar=Tue..Sat 07:40:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-finnhub-extra.service
+
+[Install]
+WantedBy=timers.target

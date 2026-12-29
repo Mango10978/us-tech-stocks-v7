@@ -1,0 +1,20 @@
+# secrets / local config - never commit
+private_config.json
+alpaca_config.json
+*_config.json
+.env
+*.key
+*.pem
+# databases / logs / caches
+*.db
+*.log
+__pycache__/
+*_cache/
+edgar_cache/
+extra_cache/
+backups/
+# generated market data
+*.json
+!api/openapi.json
+.catchup*
+.publish.lock

@@ -1,0 +1,11 @@
+[Unit]
+Description=Massive EOD grouped daily Tue-Sat 09:30 Asia/Shanghai (after 20:15 ET release)
+
+[Timer]
+OnCalendar=Tue..Sat 09:30:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-massive-daily.service
+
+[Install]
+WantedBy=timers.target

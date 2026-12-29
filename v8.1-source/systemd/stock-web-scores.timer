@@ -1,0 +1,11 @@
+[Unit]
+Description=Core20 scores + track record update: Tue-Sat 07:00 Asia/Shanghai after US close (script skips weekend/holiday)
+
+[Timer]
+OnCalendar=Tue..Sat 07:00:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-scores.service
+
+[Install]
+WantedBy=timers.target

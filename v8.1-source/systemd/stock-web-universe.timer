@@ -1,0 +1,11 @@
+[Unit]
+Description=Universe preset pool + symbols directory update: Tue-Sat 06:55 Asia/Shanghai after US close (script skips weekend/holiday)
+
+[Timer]
+OnCalendar=Tue..Sat 06:55:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-universe.service
+
+[Install]
+WantedBy=timers.target

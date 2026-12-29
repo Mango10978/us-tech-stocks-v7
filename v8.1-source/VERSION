@@ -1,0 +1,4 @@
+us-stock private v7
+publishedAtBeijing: 2026-12-28 20:13:16
+packaged: 2026-12-29
+note: source only; secrets, databases, logs, caches, backups and market-data JSON excluded. Private site slugs redacted in README copy.

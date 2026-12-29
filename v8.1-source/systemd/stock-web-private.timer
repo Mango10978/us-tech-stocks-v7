@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh encrypted private stock-web page every 5 minutes (skips if unchanged)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=15s
+Unit=stock-web-private.service
+
+[Install]
+WantedBy=timers.target

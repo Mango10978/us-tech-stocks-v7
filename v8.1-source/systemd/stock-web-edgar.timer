@@ -1,0 +1,11 @@
+[Unit]
+Description=SEC EDGAR fundamentals: Tue-Sat 07:45 Asia/Shanghai (7-day cache, fair access <=8 req/s)
+
+[Timer]
+OnCalendar=Tue..Sat 07:45:00 Asia/Shanghai
+AccuracySec=5min
+Persistent=true
+Unit=stock-web-edgar.service
+
+[Install]
+WantedBy=timers.target

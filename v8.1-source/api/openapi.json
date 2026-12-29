@@ -1,0 +1,2491 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "美股科技股分析系统 API",
+    "version": "1.0.0",
+    "description": "只读、无密钥的公开数据接口。两层口径务必分清：\n\n1. **现有层（live-static-json）**：主站与数据项目发布的静态 JSON 文件（gzip 包装 `{\"gz\":...}`），无查询参数、无鉴权、无统一信封，字段为页面内部口径。\n2. **规划层（planned）**：`/api/v1/*` 标准 REST 端点，统一信封 `data + meta{asOf,source,delay,scope} + error`。静态托管无法执行服务端筛选/鉴权/限流，**尚未上线**，需后端或边缘函数；在此之前用静态 JSON 或本地只读 MCP（stdio）。\n\n数据口径：价格为 Finnhub 免费延迟价或每日收盘价，**永远不是实时价**；评分/预测为每日口径并带数据日期；概率经历史回测校准并封顶；核心20只为完整口径、约550只预置池为简化口径、目录内池外股票无分析数据（不编造）。本 API 不构成投资建议，无任何交易/写操作。",
+    "x-data-caliber": {
+      "prices": "Finnhub free delayed quotes, not real-time",
+      "scores": "daily, after US close",
+      "predictions": "daily, backtest-calibrated probabilities",
+      "darkpoolGex": "free delayed / previous-session summary"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://us-tech-stocks.litepage.site",
+      "description": "主站（静态 JSON 现有层；/api/v1/* 规划层未来同域或独立后端）"
+    },
+    {
+      "url": "https://us-tech-stocks-data.litepage.site",
+      "description": "数据项目（universe.json / symbols.json 现有层）"
+    }
+  ],
+  "tags": [
+    {
+      "name": "existing-static-json",
+      "description": "现有公开静态 JSON（已上线）"
+    },
+    {
+      "name": "planned-v1",
+      "description": "规划的标准 REST 端点（未上线）"
+    }
+  ],
+  "paths": {
+    "/prices.json": {
+      "get": {
+        "summary": "核心20只+基准延迟价（静态文件）",
+        "description": "Finnhub 免费延迟价，非实时；休市为最后可用价。字段：phase（盘前/盘中/盘后/休市）、fetchedAtBeijing、quotes{SYM:{price,change,changePercent,high,low,open,prevClose,priceTime,priceTimeBeijing}}。盘中约每60秒更新，休市停更。",
+        "operationId": "getPricesJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "phase": {
+                          "type": "string"
+                        },
+                        "fetchedAtBeijing": {
+                          "type": "string"
+                        },
+                        "quotes": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/Quote"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/scores.json": {
+      "get": {
+        "summary": "核心20只五项评分与交易计划（静态文件）",
+        "description": "每日收盘后重算。字段：date（评分日）、generatedAtBeijing、count、symbols{SYM:{score,prevScore,verdict,legs[5],plans[[类型,触发,止损,目标1,目标2,盈亏比,状态]],ref,volRatio,relQQQ20,rsPctPool,rsPctSector,sector,...}}。legs 顺序：市场环境/相对强弱/价格结构/期权结构/资金流。",
+        "operationId": "getScoresJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string"
+                        },
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "symbols": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/ai_models.json": {
+      "get": {
+        "summary": "多模型合并预测（静态文件）",
+        "description": "每日更新。字段：predDateEt（美东预测日）、generatedAtBeijing、providers{local/gemini/gpt/grok:{weight,connected,...}}、symbols{SYM:{local,gemini,gpt,grok,merged,disagreementPp}}，每模型为 {\"1\"/\"5\"/\"20\":{prob,exp}}；gpt/grok 未实际运行时为 null、权重0。概率为历史回测校准后口径并封顶。",
+        "operationId": "getAiModelsJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "predDateEt": {
+                          "type": "string"
+                        },
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "providers": {
+                          "type": "object"
+                        },
+                        "symbols": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/track_record.json": {
+      "get": {
+        "summary": "模型预测战绩（静态文件）",
+        "description": "字段：generatedAtBeijing、models{模型:{d30:{n,accuracyPct,brier},d90:{...},pending,total}}。n=已到期样本数；accuracyPct/brier 为 null 表示样本积累中，不代表0%。",
+        "operationId": "getTrackRecordJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "models": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/darkpool_gex.json": {
+      "get": {
+        "summary": "暗池/GEX 免费延迟汇总（静态文件）",
+        "description": "核心20只，前一交易日/免费延迟汇总，非实时。字段：summary{darkpool/gex:{ok,fail,updatedAtBeijing}}、symbols{SYM:{darkpool,gex}}。",
+        "operationId": "getDarkpoolGexJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "summary": {
+                          "type": "object"
+                        },
+                        "symbols": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/extra_data.json": {
+      "get": {
+        "summary": "补充数据（静态文件）",
+        "description": "核心20只：财报日期与预期、IV 期限结构、FINRA 每日做空量、宏观、近7日新闻情绪；仅保守调整置信度/区间。字段：generatedAtBeijing、coverage、macro、symbols{SYM:{earnings,iv,short,news}}。",
+        "operationId": "getExtraDataJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "macro": {
+                          "type": "object"
+                        },
+                        "symbols": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/analyst_targets.json": {
+      "get": {
+        "summary": "机构目标价汇总（静态文件）",
+        "description": "字段：generatedAtBeijing、horizon、coveredSymbols、symbols{SYM:{targets,recommendation,count,median,mean,high,low,dateFrom,dateTo,medianAgeDays}}。数据越旧在模型中权重越低。",
+        "operationId": "getAnalystTargetsJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "symbols": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/backtest.json": {
+      "get": {
+        "summary": "历史回测与概率校准（静态文件）",
+        "description": "字段：generatedAtBeijing、evalStart/evalEnd/dataEnd、overall、symbols{SYM:{horizons,...}}。回测准确率约五五开，概率据此校准（如94%→约57%）并封顶置信度。",
+        "operationId": "getBacktestJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "overall": {
+                          "type": "object"
+                        },
+                        "symbols": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/universe.json": {
+      "get": {
+        "summary": "约550只预置池简化评分（静态文件，数据项目）",
+        "description": "标普500+纳指100+道指+热门ETF，每日收盘后更新。字段：date、generatedAtBeijing、count、fields（列名表，含注释后缀）、rows（位置数组，列序与 fields 一致：symbol,name,sector,pools,price,chgPct,score,legs,rsi,ma20,support20,resistance20,prob1,prob5,prob20,exp20,spark60,chg60Pct,mom20,relQQQ20,rsPctPool,rsPctSector,volRatio）。legs 为5位数字串（0=-1,1=0,2=+1；趋势/动量/RSI/均线/位置）。",
+        "operationId": "getUniverseJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks-data.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string"
+                        },
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "array"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/symbols.json": {
+      "get": {
+        "summary": "全美股目录（静态文件，数据项目）",
+        "description": "约5,979条。字段：date、generatedAtBeijing、count、format、rows（\"代码|名称|交易所代码\" 字符串数组）。目录内池外股票只有代码/名称/交易所，无评分/价格，不编造。",
+        "operationId": "getSymbolsJson",
+        "x-implementation-status": "live-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks-data.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "date": {
+                          "type": "string"
+                        },
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "count": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/indicators.json": {
+      "get": {
+        "summary": "技术指标+AI分析（静态文件，可能尚未发布）",
+        "description": "规划文件：核心池技术指标与预生成 AI 分析。截至本规范编写时尚未发布（404 属正常）；本地 MCP 的 indicators/ai_analysis 工具在文件缺失时如实报错。发布后结构以文件内字段为准，建议 symbols{SYM:{indicators:{...},aiAnalysis:{...}}} 并带 generatedAtBeijing。",
+        "operationId": "getIndicatorsJson",
+        "x-implementation-status": "planned-static-json",
+        "servers": [
+          {
+            "url": "https://us-tech-stocks.litepage.site"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "gzip 包装 JSON：{\"gz\":\"<base64 gzip>\"}，解包后为 payload；也可能直接返回明文 JSON。无统一信封（data/meta/error 仅为规划层口径）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GzipWrapped"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "generatedAtBeijing": {
+                          "type": "string"
+                        },
+                        "symbols": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "文件未发布/路径错误（静态托管默认页）"
+          },
+          "429": {
+            "description": "Litehost 平台限流（约200次/分钟，见响应头 ratelimit）"
+          }
+        },
+        "tags": [
+          "existing-static-json"
+        ]
+      }
+    },
+    "/api/v1/rankings": {
+      "get": {
+        "summary": "预置池评分排名",
+        "description": "约550只预置池按简化总分、20日概率排序；服务端筛选/分页（规划）。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "poolCount": {
+                              "type": "integer"
+                            },
+                            "returned": {
+                              "type": "integer"
+                            },
+                            "rankings": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/RankingRow"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 600,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "sector",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "板块名，如 科技"
+          },
+          {
+            "name": "minScore",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "最低简化总分"
+          }
+        ],
+        "operationId": "getRankings",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}": {
+      "get": {
+        "summary": "单股合并视图（quote+score+levels+predict）",
+        "description": "一次返回该股价格、评分、关键价位与预测，各子块口径见 meta.scope 与子块 scope；池外股票 404 并说明其在目录中的名称/交易所，不编造。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "symbol": {
+                              "type": "string"
+                            },
+                            "quote": {
+                              "$ref": "#/components/schemas/Quote"
+                            },
+                            "score": {
+                              "$ref": "#/components/schemas/Score"
+                            },
+                            "levels": {
+                              "$ref": "#/components/schemas/Levels"
+                            },
+                            "predict": {
+                              "$ref": "#/components/schemas/Predict"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStock",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/quote": {
+      "get": {
+        "summary": "单股价格",
+        "description": "核心20只/基准为 Finnhub 免费延迟价（非实时，带 priceTimeBeijing 与 phase）；预置池为数据日期收盘价。meta.delay/scope 必须随引用一同呈现。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Quote"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockQuote",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/score": {
+      "get": {
+        "summary": "单股五项评分",
+        "description": "核心20只完整五项与预置池简化五项口径不同，meta.scope 标注；总分不可跨口径比较。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Score"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockScore",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/levels": {
+      "get": {
+        "summary": "单股关键价位",
+        "description": "核心20只突破/回踩计划（触发/止损/目标/盈亏比/状态）+20日背景位（非近端触发价）；盘前越线只算待确认。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Levels"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockLevels",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/predict": {
+      "get": {
+        "summary": "单股多模型预测",
+        "description": "1/5/20日概率与期望价，概率为回测校准口径；未运行模型为 null、权重0。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Predict"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockPredict",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/indicators": {
+      "get": {
+        "summary": "单股技术指标",
+        "description": "读 indicators.json 对应条目原样透传；文件未发布时 503 INDICATORS_NOT_PUBLISHED，不编造。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "symbol": {
+                              "type": "string"
+                            },
+                            "indicators": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockIndicators",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/stocks/{symbol}/ai-analysis": {
+      "get": {
+        "summary": "单股预生成 AI 分析",
+        "description": "读 indicators.json 的 aiAnalysis 字段原样透传，非请求时实时生成；缺失时 503 AI_ANALYSIS_NOT_AVAILABLE，不编造。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "symbol": {
+                              "type": "string"
+                            },
+                            "analysis": {}
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "description": "美股代码，大写，如 NVDA、BRK.B（/ 写作 .）",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9.\\-]{0,9}$"
+            },
+            "example": "NVDA"
+          }
+        ],
+        "operationId": "getStockAiAnalysis",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/models/accuracy": {
+      "get": {
+        "summary": "模型预测战绩",
+        "description": "各模型近30/90天已到期样本的准确率/Brier；null=样本积累中，不代表0%。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "models": {
+                              "type": "object"
+                            },
+                            "performance": {
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getModelAccuracy",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "数据源健康状态",
+        "description": "逐文件 HTTP 状态、大小、时间戳与年龄判定（每日源≤4天 ok、4–7天 warn、>7天 stale；周末/假期与休市停更属正常）。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "checkedAtBeijing": {
+                              "type": "string"
+                            },
+                            "rule": {
+                              "type": "string"
+                            },
+                            "sources": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHealth",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    },
+    "/api/v1/symbols": {
+      "get": {
+        "summary": "全美股目录搜索",
+        "description": "按代码/名称模糊搜索约5,979条目录；结果标注是否在核心20只/预置池内，池外无分析数据。\n\n**状态：规划中，尚未上线。** 静态托管无法执行服务端筛选/鉴权/限流，需后端或边缘函数落地后才可调用；在此之前请用现有静态 JSON 或本地只读 MCP（stdio）。",
+        "x-implementation-status": "planned",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "统一信封：data + meta{asOf,source,delay,scope} + error=null",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/XRateLimitLimit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/XRateLimitRemaining"
+              },
+              "ETag": {
+                "description": "内容哈希，支持 If-None-Match 条件请求（规划）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "returned": {
+                              "type": "integer"
+                            },
+                            "symbols": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "symbol": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "exchangeCode": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string",
+                                    "enum": [
+                                      "core20",
+                                      "pool",
+                                      "directory-only"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "代码不在目录/分析池内（不编造数据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "超过限流（规划：公开层按 IP、Key 层按 Key）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "上游数据文件不可用/过期保护",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "operationId": "searchSymbols",
+        "tags": [
+          "planned-v1"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "规划鉴权（当前未启用，现有层无密钥公开只读）。将来启用时：Key 只存服务器端（哈希存储）、绝不进前端/静态JSON/公开仓库；只读 scope、按 Key 限流与用量统计、可轮换可吊销；公开层可继续免 Key 低限流，深度数据层才要求 Key。"
+      }
+    },
+    "headers": {
+      "XRateLimitLimit": {
+        "description": "窗口内请求上限（规划）",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "XRateLimitRemaining": {
+        "description": "窗口内剩余请求数（规划）",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "schemas": {
+      "GzipWrapped": {
+        "type": "object",
+        "required": [
+          "gz"
+        ],
+        "description": "静态发布包装：gz 为 base64(gzip(JSON))，解包后即 payload。客户端必须同时接受明文 JSON。",
+        "properties": {
+          "gz": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "Meta": {
+        "type": "object",
+        "required": [
+          "asOf",
+          "source",
+          "delay",
+          "scope"
+        ],
+        "description": "每个规划层响应必带。asOf=数据时间（北京时间字符串或数据日期）；source=来源文件/服务；delay=延迟口径（免费延迟/收盘/每日，禁止称实时）；scope=覆盖与口径（核心20只完整/预置池简化/目录仅名称）。",
+        "properties": {
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2026-12-26 00:05"
+          },
+          "source": {
+            "type": "string",
+            "example": "scores.json"
+          },
+          "delay": {
+            "type": "string",
+            "example": "每日收盘后重算，非盘中实时"
+          },
+          "scope": {
+            "type": "string",
+            "example": "核心20只完整五项评分"
+          },
+          "generatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "可选：文件生成时间（北京时间）"
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SYMBOL_NOT_IN_POOL",
+            "description": "机器可读错误码：INVALID_ARGUMENT / SYMBOL_NOT_FOUND / SYMBOL_NOT_IN_POOL / INDICATORS_NOT_PUBLISHED / AI_ANALYSIS_NOT_AVAILABLE / RATE_LIMITED / UPSTREAM_UNAVAILABLE"
+          },
+          "message": {
+            "type": "string",
+            "description": "人类可读说明（含口径，如池外股票不编造）"
+          }
+        }
+      },
+      "Envelope": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "error"
+        ],
+        "description": "规划层统一信封。成功：error=null；失败：data=null 且 error 非空。",
+        "properties": {
+          "data": {},
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApiError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta",
+          "error"
+        ],
+        "properties": {
+          "data": {
+            "type": "null"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "description": "核心池为延迟价全字段；预置池仅 price/changePercent（收盘口径）。",
+        "properties": {
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "change": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "changePercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "high": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "low": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "open": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "prevClose": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "priceTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "价格时间（美东 ISO）"
+          },
+          "priceTimeBeijing": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "价格时间（北京时间）"
+          }
+        }
+      },
+      "Score": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "prevTotal": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legs": {
+            "type": "object",
+            "description": "五项分项（全命名，不用位置数组）：核心=市场环境/相对强弱/价格结构/期权结构/资金流；预置池=趋势/动量/RSI/均线/位置",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "volRatio": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "relQQQ20": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rsPctPool": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rsPctSector": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Levels": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "referencePrice": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "突破"
+                },
+                "trigger": {
+                  "type": "number"
+                },
+                "stop": {
+                  "type": "number"
+                },
+                "target1": {
+                  "type": "number"
+                },
+                "target2": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "rewardRisk": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "poolLevels": {
+            "type": "object",
+            "properties": {
+              "support20": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "resistance20": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "ma20": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "price": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "example": "20日支撑/阻力为背景位，非近端触发价"
+              }
+            }
+          }
+        }
+      },
+      "HorizonForecast": {
+        "type": "object",
+        "properties": {
+          "prob": {
+            "type": "number",
+            "description": "上涨概率%（回测校准后，封顶）"
+          },
+          "exp": {
+            "type": "number",
+            "description": "期望价（美元）"
+          }
+        }
+      },
+      "ModelForecast": {
+        "type": "object",
+        "description": "键为 horizon 天数 \"1\"/\"5\"/\"20\"；未运行模型整体为 null。",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/HorizonForecast"
+        }
+      },
+      "Predict": {
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string"
+          },
+          "predDateEt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providers": {
+            "type": "object",
+            "description": "各模型权重/连接状态；权重0=未实际运行"
+          },
+          "local": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gemini": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gpt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grok": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merged": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelForecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disagreementPp": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "模型间概率分歧（百分点）"
+          },
+          "localSimplified": {
+            "type": "object",
+            "properties": {
+              "prob1": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "prob5": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "prob20": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "exp20": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "RankingRow": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "integer"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pools": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "chgPct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rsi": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "prob20": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "exp20": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "volRatio": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rsPctPool": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
