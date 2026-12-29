@@ -1,0 +1,91 @@
+name: Unpack V8 source for review
+
+on:
+  push:
+    branches:
+      - v8.1
+    paths:
+      - ".github/workflows/unpack-v8.yml"
+      - "us-stock-v8-github.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out V8.1 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v8.1
+
+      - name: Safely extract source archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, stat, zipfile
+          from pathlib import PurePosixPath
+
+          archive = "us-stock-v8-github.zip"
+          destination = "v8.1-source"
+          os.makedirs(destination, exist_ok=True)
+
+          excluded_parts = {"node_modules", ".git", "__pycache__", ".next", "dist"}
+          excluded_names = {".env", ".env.local", ".env.production", "id_rsa", "id_ed25519"}
+          excluded_suffixes = {".pem", ".key", ".p12", ".pfx"}
+
+          written, skipped = [], []
+          with zipfile.ZipFile(archive) as z:
+              for info in z.infolist():
+                  name = info.filename.replace("\\", "/")
+                  path = PurePosixPath(name)
+                  mode = info.external_attr >> 16
+                  if path.is_absolute() or ".." in path.parts or stat.S_ISLNK(mode):
+                      skipped.append((name, "unsafe path or symlink"))
+                      continue
+                  parts = [p for p in path.parts if p not in ("", ".")]
+                  if not parts:
+                      continue
+                  if any(p in excluded_parts for p in parts):
+                      skipped.append((name, "generated/dependency directory"))
+                      continue
+                  base = parts[-1]
+                  if base in excluded_names or base.startswith(".env.") or any(base.lower().endswith(s) for s in excluded_suffixes):
+                      skipped.append((name, "possible secret or private key"))
+                      continue
+                  target = os.path.join(destination, *parts)
+                  if info.is_dir():
+                      os.makedirs(target, exist_ok=True)
+                      continue
+                  os.makedirs(os.path.dirname(target), exist_ok=True)
+                  with z.open(info) as src, open(target, "wb") as dst:
+                      dst.write(src.read())
+                  written.append(name)
+
+          with open("V8.1-UNPACK-REPORT.md", "w", encoding="utf-8") as f:
+              f.write("# V8.1 source extraction report\n\n")
+              f.write(f"- Extracted files: {len(written)}\n")
+              f.write(f"- Skipped entries: {len(skipped)}\n")
+              f.write("- Original V7/V8 archive was not modified.\n")
+              f.write("- Extraction rejects path traversal and symbolic links.\n")
+              f.write("- Environment files and private-key formats are excluded from the extracted copy.\n\n")
+              f.write("## Extracted paths\n")
+              f.writelines(f"- `{x}`\n" for x in written)
+              f.write("\n## Skipped paths\n")
+              f.writelines(f"- `{x}` — {why}\n" for x, why in skipped)
+          print(f"Extracted {len(written)} files; skipped {len(skipped)} entries.")
+          PY
+
+      - name: Commit extracted source
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v8.1-source V8.1-UNPACK-REPORT.md
+          if git diff --cached --quiet; then
+            echo "No extracted source changes to commit."
+            exit 0
+          fi
+          git commit -m "Extract V8 source for V8.1 review"
+          git push origin HEAD:v8.1
