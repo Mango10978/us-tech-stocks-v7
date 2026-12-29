@@ -45,20 +45,30 @@ def main():
         return 1
     series, errors = {}, {}
     for sid, label in SERIES.items():
-        out = m.cmd_observations(sid, None, None, 13, "desc", "lin",
-                                 m.DEFAULT_DAILY_BUDGET)
-        if out.get("status") != "ok":
-            errors[sid] = out.get("http") or out.get("status")
-            if errors[sid] in (401, 403, "not_connected"):
-                break  # key 问题，整批停，不逐个烧请求
-            continue
-        obs = [o for o in ((out.get("data") or {}).get("observations") or [])
-               if o.get("value") not in (".", None)]
-        if obs:
-            series[sid] = {"label": label, "date": obs[0]["date"],
-                           "value": float(obs[0]["value"]),
-                           "prevDate": obs[1]["date"] if len(obs) > 1 else None,
-                           "prevValue": float(obs[1]["value"]) if len(obs) > 1 else None}
+        try:
+            out = m.cmd_observations(sid, None, None, 13, "desc", "lin",
+                                     m.DEFAULT_DAILY_BUDGET)
+            if not isinstance(out, dict) or out.get("status") != "ok":
+                err = (out.get("http") or out.get("status") or "invalid_response") if isinstance(out, dict) else "invalid_response"
+                errors[sid] = err
+                if err in (401, 403, "not_connected", "unauthorized"):
+                    break  # key/权限问题，整批停，不逐个烧请求
+                continue
+            obs = [o for o in ((out.get("data") or {}).get("observations") or [])
+                   if o.get("value") not in (".", None)]
+            if obs:
+                series[sid] = {"label": label, "date": obs[0]["date"],
+                               "value": float(obs[0]["value"]),
+                               "prevDate": obs[1]["date"] if len(obs) > 1 else None,
+                               "prevValue": float(obs[1]["value"]) if len(obs) > 1 else None}
+            else:
+                errors[sid] = "no_observations"
+        except Exception as e:
+            errors[sid] = f"{type(e).__name__}: {str(e)[:160]}"
+            # HTTP 401/403 等异常同样立即停止，避免对无效凭据继续请求
+            code = getattr(e, "code", None)
+            if code in (401, 403):
+                break
     prev = {}
     if OUT.exists():
         try: prev = json.loads(OUT.read_text())
