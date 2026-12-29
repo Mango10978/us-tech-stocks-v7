@@ -1,0 +1,19 @@
+name: V8.1 Python syntax check
+on:
+  push:
+    branches: [v8.1]
+    paths:
+      - 'v8.1-source/update_massive_daily.py'
+      - 'v8.1-source/update_fred_macro.py'
+      - '.github/workflows/v81-python-check.yml'
+  workflow_dispatch:
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile changed updaters
+        run: python -m py_compile v8.1-source/update_massive_daily.py v8.1-source/update_fred_macro.py
