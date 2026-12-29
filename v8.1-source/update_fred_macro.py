@@ -74,11 +74,20 @@ def main():
         try: prev = json.loads(OUT.read_text())
         except Exception: pass
     if series:
+        # 部分序列失败时保留上次成功值，但明确标记为旧值，避免页面因单项失败丢失全部历史数据。
+        old_series = prev.get("series") or {}
+        for sid, label in SERIES.items():
+            if sid not in series and sid in old_series:
+                kept = dict(old_series[sid])
+                kept["stale"] = True
+                kept["lastError"] = errors.get(sid, "not_updated")
+                series[sid] = kept
         OUT.write_text(json.dumps({
             "meta": {"status": "ok" if not errors else "partial",
                      "source": "FRED (Federal Reserve Bank of St. Louis)",
                      "generatedAtBeijing": now, "attribution": ATTRIBUTION,
-                     "license": "conditional_per_series_private_only"},
+                     "license": "conditional_per_series_private_only",
+                     "staleSeries": [sid for sid, value in series.items() if value.get("stale")]},
             "series": series, "errors": errors}, ensure_ascii=False))
         print(f"[fred] ok {len(series)}/{len(SERIES)} errors={errors}")
         return 0
