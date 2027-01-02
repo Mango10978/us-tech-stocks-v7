@@ -1,4 +1,8 @@
-US Tech Stocks Analysis - V8.2
-Based on the reviewed V8.1 source branch.
-Connector and data API integration: unchanged.
+US Tech Stocks Analysis - V8.3 (audit fixes)
+Based on the reviewed V8.2 source branch.
+Changes:
+- Stop storing the unlock password in localStorage; remove legacy saved password on successful unlock or via the clear button.
+- Remove persistent auto-unlock; require manual unlock each browser session.
+- Rename the green calibration label to "双源交叉校准" so it is not confused with overall provider health.
+- Preserve existing market data providers, scoring, cards, alerts, and prediction modules.
 No live-site deployment performed.
