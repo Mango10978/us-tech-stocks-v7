@@ -1,0 +1,2 @@
+# Core engine intentionally uses Python standard library only.
+# Add provider SDKs only after licensing, security and runtime tests.
