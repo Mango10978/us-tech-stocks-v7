@@ -757,9 +757,9 @@ const c=j.calibration,cs=$("calibStatus");
 if(c&&cs){
 const bad=(c.warn_count||0)+(c.fail_count||0);
 const other=(c.time_mismatch_count||0)+(c.stale_count||0)+(c.incomparable_count||0);
-cs.textContent=bad?`数据校准：异常 ${bad}只${other?` · 时间不一致/过期/不可比 ${other}只`:""} · ${c.checked_at||""}`
-:other?`数据校准：无价格偏差 · 时间不一致/过期/不可比 ${other}只 · ${c.checked_at||""}`
-:`数据校准：正常 · ${c.checked_at||""}`;
+cs.textContent=bad?`双源交叉校准：异常 ${bad}只${other?` · 时间不一致/过期/不可比 ${other}只`:""} · ${c.checked_at||""}`
+:other?`双源交叉校准：无价格偏差 · 时间不一致/过期/不可比 ${other}只 · ${c.checked_at||""}`
+:`双源交叉校准：正常 · ${c.checked_at||""}`;
 cs.style.color=bad?"#ff453a":"#30d158";
 }
 renderBench();render();checkAlerts();renderHealth();
