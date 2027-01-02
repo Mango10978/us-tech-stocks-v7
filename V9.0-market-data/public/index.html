@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>V9.0 行情接入测试</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:20px 14px 50px;max-width:720px;background:#09090c;color:#f4f4f6;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+h1{font-size:22px}.sub{color:#999;font-size:13px;line-height:1.6}.row{display:flex;gap:8px;margin:14px 0}
+input{min-width:0;flex:1;padding:12px;border-radius:10px;border:1px solid #393943;background:#18181f;color:white;font-size:15px}
+button{border:0;border-radius:10px;padding:12px 16px;background:#e84b40;color:white;font-weight:700}
+.card{background:#15151c;border:1px solid #292933;border-radius:12px;padding:13px;margin:9px 0}
+.price{font-size:25px;font-weight:800}.meta{font-size:12px;color:#aaa;line-height:1.6}.ok{color:#5bd68b}.warn{color:#f2c66d}.bad{color:#ff756b}
+@media(max-width:380px){.row{flex-direction:column}}
+</style>
+</head>
+<body>
+<h1>V9.0 美股行情接入测试</h1>
+<p class="sub">独立测试页 · 不读取旧版加密快照。免费 Alpaca IEX 只代表单一交易所，不等于全市场 SIP 综合行情。</p>
+<div class="row"><input id="symbols" value="NVDA,AAPL,MSFT,AMD,AVGO" aria-label="股票代码"><button id="go">获取行情</button></div>
+<div id="status" class="sub">等待请求。需要先在 Cloudflare 配置行情密钥。</div>
+<div id="results"></div>
+<script>
+const $=id=>document.getElementById(id);
+$("go").addEventListener("click",async()=>{
+ const symbols=$("symbols").value.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);
+ if(!symbols.length){$("status").textContent="请输入股票代码";return;}
+ $("go").disabled=true;$("status").textContent="正在请求行情…";$("results").replaceChildren();
+ try{
+  const r=await fetch("/api/quotes?symbols="+encodeURIComponent(symbols.join(",")),{cache:"no-store"});
+  const data=await r.json();
+  if(!r.ok&&!data.quotes)throw new Error(data.error||"行情请求失败");
+  $("status").textContent="请求 "+data.requested+" 只，成功 "+data.returned+" 只 · 服务器时间 "+new Date(data.generatedAt).toLocaleString();
+  for(const s of symbols){
+   const q=data.quotes?.[s],err=data.errors?.[s],card=document.createElement("div");card.className="card";
+   if(q){
+    const age=q.ageSeconds==null?"时间未知":q.ageSeconds+" 秒前";
+    card.innerHTML='<b>'+s+'</b><div class="price">$'+Number(q.price).toFixed(2)+'</div><div class="meta">'+q.source+' / '+q.feed+' · '+q.priceType+'<br>行情时间：'+q.timestamp+'（'+age+'）<br>变化：'+(q.changePct==null?"—":Number(q.changePct).toFixed(2)+"%")+' · <span class="'+(q.status==="fresh"?"ok":"warn")+'">'+(q.status==="fresh"?"时间较新":"可能过期")+'</span><br>'+q.delayNote+'</div>';
+   }else card.innerHTML='<b>'+s+'</b><div class="meta bad">'+(err||"无数据")+'</div>';
+   $("results").append(card);
+  }
+ }catch(e){$("status").textContent="失败："+e.message;}
+ finally{$("go").disabled=false;}
+});
+</script>
+</body></html>
