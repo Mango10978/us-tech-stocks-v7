@@ -17,6 +17,7 @@ button{border:0;border-radius:10px;padding:12px 16px;background:#e84b40;color:wh
 <h1>V9.0 美股行情接入测试</h1>
 <p class="sub">独立测试页 · 不读取旧版加密快照。免费 Alpaca IEX 只代表单一交易所，不等于全市场 SIP 综合行情。</p>
 <div class="row"><input id="symbols" value="NVDA,AAPL,MSFT,AMD,AVGO" aria-label="股票代码"><button id="go">获取行情</button></div>
+<div class="row"><input id="token" type="password" autocomplete="off" placeholder="输入 MARKET_API_TOKEN（仅本次页面使用）" aria-label="行情访问令牌"></div>
 <div id="status" class="sub">等待请求。需要先在 Cloudflare 配置行情密钥。</div>
 <div id="results"></div>
 <script>
@@ -26,7 +27,9 @@ $("go").addEventListener("click",async()=>{
  if(!symbols.length){$("status").textContent="请输入股票代码";return;}
  $("go").disabled=true;$("status").textContent="正在请求行情…";$("results").replaceChildren();
  try{
-  const r=await fetch("/api/quotes?symbols="+encodeURIComponent(symbols.join(",")),{cache:"no-store"});
+  const token=$("token").value.trim();
+  if(!token)throw new Error("请先输入 Cloudflare 中设置的 MARKET_API_TOKEN");
+  const r=await fetch("/api/quotes?symbols="+encodeURIComponent(symbols.join(",")),{cache:"no-store",headers:{Authorization:"Bearer "+token}});
   const data=await r.json();
   if(!r.ok&&!data.quotes)throw new Error(data.error||"行情请求失败");
   $("status").textContent="请求 "+data.requested+" 只，成功 "+data.returned+" 只 · 服务器时间 "+new Date(data.generatedAt).toLocaleString();
