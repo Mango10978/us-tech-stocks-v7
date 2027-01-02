@@ -107,6 +107,8 @@ async function finnhubQuote(symbol, env) {
 }
 
 export async function onRequestGet({ request, env }) {
+  if (!env.MARKET_API_TOKEN) return json({ ok: false, error: "未配置 MARKET_API_TOKEN，行情接口已关闭" }, 503);
+  if (request.headers.get("authorization") !== "Bearer " + env.MARKET_API_TOKEN) return json({ ok: false, error: "未授权访问" }, 401);
   const url = new URL(request.url);
   const raw = url.searchParams.get("symbols") || "";
   const symbols = [...new Set(raw.split(",").map(s => s.trim().toUpperCase()).filter(Boolean))];
