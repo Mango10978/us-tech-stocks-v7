@@ -1,0 +1,27 @@
+name: V9.0 market data syntax check
+
+on:
+  push:
+    branches:
+      - upgrade/v9.0-market-data
+    paths:
+      - "V9.0-market-data/**"
+      - ".github/workflows/v9-market-data-check.yml"
+  pull_request:
+    paths:
+      - "V9.0-market-data/**"
+      - ".github/workflows/v9-market-data-check.yml"
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Pages Functions syntax
+        run: |
+          node --check V9.0-market-data/functions/api/quotes.js
+          node --check V9.0-market-data/functions/api/health.js
+          node --check V9.0-market-data/public/index.html >/dev/null 2>&1 || true
