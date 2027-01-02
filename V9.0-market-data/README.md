@@ -32,8 +32,9 @@ Cloudflare Dashboard → Workers & Pages → 新建的 V9.0 Pages 项目 → Set
 - `ALPACA_API_KEY`：Alpaca API Key ID（Secret）
 - `ALPACA_SECRET_KEY`：Alpaca Secret Key（Secret）
 - `FINNHUB_API_KEY`：可选备用源 Token（Secret）
+- `MARKET_API_TOKEN`：你自行生成的高强度随机访问令牌（Secret），缺少此项时行情 API 会关闭；测试页每次手动输入，页面不保存该令牌。
 
-保存后重新部署。不要把任何密钥粘贴到网页、GitHub 文件或聊天公开内容中。
+保存后重新部署。不要把任何供应商密钥写入网页、GitHub 文件或聊天公开内容中。建议给整个 Cloudflare Pages 项目启用 Cloudflare Access，仅允许你本人访问；`MARKET_API_TOKEN` 是额外接口门禁，不应作为公开网站共享口令。
 
 ## 数据限制与授权
 
@@ -50,7 +51,8 @@ Finnhub 免费层标注个人用途，当前报价 API 文档称为美国股票�
 ## 重要说明
 
 1. 此模块目前是独立行情服务和测试页，尚未接入旧版 private_app.html 的卡片、评分或交易计划。
-2. 不能仅凭 /api/health 显示已配置就宣称行情可用；必须用实际股票代码测试并核对行情时间。
-3. Alpaca IEX 与 Finnhub 可能有不同的交易所覆盖和报价时间，前端必须显示来源，不能无标签混用。
-4. 此接口是行情读取，不包含自动下单功能。
-5. 若要接入 550 只股票池，需另做队列、缓存、轮询频率与供应商额度设计；当前限制每次 20 只。
+2. 行情 API 必须同时配置 `MARKET_API_TOKEN` 并在请求中提供 Bearer Token；未配置时返回 503，令牌错误返回 401。
+3. 不能仅凭 /api/health 显示已配置就宣称行情可用；必须用实际股票代码测试并核对行情时间。
+4. Alpaca IEX 与 Finnhub 可能有不同的交易所覆盖和报价时间，前端必须显示来源，不能无标签混用。
+5. 此接口是行情读取，不包含自动下单功能。
+6. 若要接入 550 只股票池，需另做队列、缓存、轮询频率与供应商额度设计；当前限制每次 20 只。
